@@ -1,0 +1,18 @@
+# Ambientes Virtuais
+venv/
+env/
+.env
+
+# Arquivos compilados do Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDEs e Ferramentas
+.vscode/
+.idea/
+.claude/
+
+# Pastas de dados gerados
+drafts/
+OAI_API_k.txt
