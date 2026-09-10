@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Pesquisa de e-mails",
+  "version": "0.3.0",
+  "description": "Pesquisa e coleta de resultados na aba autenticada do Outlook.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "pesquisa-emails@local.invalid",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://outlook.office.com/*",
+    "https://outlook.office365.com/*",
+    "https://outlook.live.com/*",
+    "https://outlook.cloud.microsoft/*"
+  ],
+  "action": {
+    "default_title": "Abrir pesquisa de e-mails"
+  },
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "sidebar_action": {
+    "default_title": "Pesquisa de e-mails",
+    "default_panel": "panel.html"
+  }
+}

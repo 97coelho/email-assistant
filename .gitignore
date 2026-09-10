@@ -16,3 +16,6 @@ __pycache__/
 # Pastas de dados gerados
 drafts/
 OAI_API_k.txt
+
+# Dependências da extensão
+extension/node_modules/
