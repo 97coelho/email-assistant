@@ -5,3 +5,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;b
 select{box-sizing:border-box;width:100%;padding:10px;font:inherit}#stop-collect{margin-top:8px}
 
 #attachment-status{white-space:pre-line;overflow-wrap:anywhere}
+
+#reading-actions{position:sticky;top:0;z-index:10;background:#f4f7fb;padding:10px 0;border-bottom:1px solid #a3b3c4}
+.action-buttons{display:flex;gap:8px}.action-buttons button{flex:1;min-width:0;font-size:13px;padding:9px}
+#reading-actions #status{margin:6px 0 0;padding:6px;font-size:12px;max-height:64px;overflow:auto}
+#collection-counter{font-size:13px}#saved-count{scroll-margin-top:210px}
+.selection-label{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+input[type=checkbox]{width:auto;flex:none;margin:4px 0;padding:0}
+
+.item-status{font-size:13px;font-weight:600}#reading-actions>.hint{margin:5px 0;font-size:12px}

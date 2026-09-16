@@ -2,6 +2,22 @@ const allowedHosts = new Set(['outlook.office.com', 'outlook.office365.com', 'ou
 const status = document.querySelector('#status');
 const results = document.querySelector('#results');
 let busy = false;
+const selectedResults = new Set();
+const listedResults = new Map();
+let batchTabId = null;
+let batchCancelled = false;
+function syncActions() {
+  const collect = document.querySelector('#collect-selected');
+  collect.disabled = busy || !selectedResults.size;
+  collect.textContent = `Coletar selecionados (${selectedResults.size})`;
+  document.querySelectorAll('#results input[type=checkbox], #select-all').forEach(input => input.disabled = busy);
+  const all = document.querySelector('#select-all');
+  all.checked = listedResults.size > 0 && selectedResults.size === listedResults.size;
+  all.indeterminate = selectedResults.size > 0 && selectedResults.size < listedResults.size;
+}
+function clearResults() {
+  selectedResults.clear(); listedResults.clear(); results.replaceChildren(); syncActions();
+}
 async function activeOutlook() {
   const [tab] = await browser.tabs.query({active: true, currentWindow: true});
   let url;
@@ -25,8 +41,9 @@ async function run(task) {
   if (busy) return;
   busy = true;
   document.querySelectorAll('button').forEach(button => button.disabled = true);
+  syncActions();
   try { await task(); } catch (error) { status.textContent = error.message; }
-  finally { busy = false; document.querySelectorAll('button').forEach(button => button.disabled = false); }
+  finally { busy = false; document.querySelectorAll('button').forEach(button => button.disabled = false); syncActions(); }
 }
 document.querySelector('#search').addEventListener('submit', event => {
   event.preventDefault();
@@ -34,10 +51,10 @@ document.querySelector('#search').addEventListener('submit', event => {
   if (!query) return;
   run(async () => {
     const tab = await activeOutlook();
-    results.replaceChildren();
+    clearResults();
     document.querySelector('#count').textContent = 'Resultados';
     await call(tab.id, 'prepare', query, true);
-    status.textContent = 'Pesquisa preenchida. Clique no campo do Outlook e pressione Enter. Após carregar, use “Percorrer e coletar resultados”.';
+    status.textContent = 'Pesquisa preenchida. Clique no campo do Outlook e pressione Enter. Após carregar, use “Listar resultados da pesquisa”.';
   });
 });
 let stopRequested = false;
@@ -56,7 +73,16 @@ function appendResults(items, tab) {
       await call(tab.id, 'open', item.token);
       status.textContent = 'Mensagem aberta no Outlook. A abertura pode marcá-la como lida, conforme sua configuração.';
     }));
-    card.append(text, open);
+    const label = document.createElement('label'); label.className = 'selection-label';
+    const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.disabled = busy;
+    label.append(checkbox, `Selecionar e-mail ${listedResults.size + 1} para coletar`);
+    const state = document.createElement('p'); state.className = 'item-status'; state.textContent = 'Não coletado';
+    listedResults.set(item.token, {item, tabId: tab.id, checkbox, state});
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) selectedResults.add(item.token); else selectedResults.delete(item.token);
+      syncActions();
+    });
+    card.append(label, text, state, open);
     if (item.url) {
       const link = document.createElement('a');
       link.href = item.url; link.textContent = 'Link da mensagem'; link.target = '_blank'; link.rel = 'noopener noreferrer';
@@ -67,7 +93,7 @@ function appendResults(items, tab) {
 }
 document.querySelector('#collect').addEventListener('click', () => run(async () => {
   const tab = await activeOutlook();
-  results.replaceChildren();
+  clearResults();
   document.querySelector('#count').textContent = 'Resultados';
   stopRequested = false;
   stopButton.hidden = false;
@@ -109,41 +135,81 @@ document.querySelector('#collect').addEventListener('click', () => run(async () 
 
 const collection = new Map();
 const attachmentSources = new Map();
-const preview = document.querySelector('#preview');
 function renderCollection() {
   updateAttachmentSources();
   renderAttachmentMatches();
   document.querySelector('#saved-count').textContent = `Coleção: ${collection.size} fontes`;
+  const emailCount = [...collection.values()].filter(record => record.kind !== 'attachment').length;
+  document.querySelector('#collection-counter').textContent = `Coleção: ${emailCount} e-mails · ${collection.size - emailCount} anexos`;
   const saved = document.querySelector('#saved');
   saved.replaceChildren();
+  let index = 0;
   for (const [key, record] of collection) {
     const card = document.createElement('article');
     const title = document.createElement('p');
-    title.textContent = record.title;
+    title.textContent = `Fonte ${++index} · ${record.kind === 'attachment' ? 'Anexo' : 'E-mail'} — ${record.title}`;
     const remove = document.createElement('button');
     remove.textContent = 'Remover da coleção';
     remove.disabled = busy;
     remove.addEventListener('click', () => { collection.delete(key); renderCollection(); });
-    card.append(title, remove); saved.append(card);
+    card.append(title);
+    if (record.coveredSources?.length) {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary'); summary.textContent = `${record.coveredSources.length} origem(ns) com texto já incluído`;
+      const text = document.createElement('p'); text.textContent = record.coveredSources.map(item => `${item.title}\n${item.sourceUrl}`).join('\n\n');
+      details.append(summary, text); card.append(details);
+    }
+    card.append(remove); saved.append(card);
   }
+  syncActions();
 }
-document.querySelector('#read').addEventListener('click', () => run(async () => {
-  preview.replaceChildren();
-  const tab = await activeOutlook();
-  status.textContent = 'Lendo os corpos de mensagem expandidos…';
-  const record = await call(tab.id, 'read', null, true);
-  const title = document.createElement('h3'); title.textContent = record.title;
-  const description = document.createElement('p'); description.textContent = `${record.blockCount} bloco(s). ${record.scope}`;
-  const body = document.createElement('pre'); body.textContent = record.text;
-  const add = document.createElement('button'); add.textContent = 'Adicionar leitura à coleção';
-  add.addEventListener('click', () => {
-    const key = JSON.stringify([record.sourceUrl, record.text]);
-    if (!collection.has(key) && collection.size >= 50) { status.textContent = 'Limite de 50 fontes. Exporte e limpe a coleção para continuar.'; return; }
-    collection.set(key, record); renderCollection();
-    status.textContent = 'Leitura adicionada. Leituras idênticas da mesma URL não são duplicadas.';
-  });
-  preview.append(title, description, body, add);
-  status.textContent = 'Texto extraído. Confira o título e o conteúdo abaixo antes de adicionar à coleção. O título é identificado por heurística.';
+document.querySelector('#select-all').addEventListener('change', event => {
+  for (const [token, entry] of listedResults) {
+    entry.checkbox.checked = event.target.checked;
+    if (event.target.checked) selectedResults.add(token); else selectedResults.delete(token);
+  }
+  syncActions();
+});
+const stopBatchButton = document.querySelector('#stop-batch');
+stopBatchButton.addEventListener('click', async () => {
+  batchCancelled = true; stopBatchButton.disabled = true;
+  status.textContent = 'Interrompendo a coleta… As fontes já adicionadas serão mantidas.';
+  if (batchTabId !== null) {
+    try { await call(batchTabId, 'cancelRead'); } catch { /* The tab may have closed. */ }
+  }
+});
+document.querySelector('#collect-selected').addEventListener('click', () => run(async () => {
+  const entries = [...listedResults].filter(([token]) => selectedResults.has(token)).map(([, entry]) => entry);
+  if (!entries.length) return;
+  batchCancelled = false;
+  batchTabId = entries[0].tabId;
+  stopBatchButton.hidden = false; stopBatchButton.disabled = false;
+  try {
+    await browser.tabs.update(batchTabId, {active: true});
+    const summary = await emailBatch.run({
+      items: entries,
+      isCancelled: () => batchCancelled,
+      read: entry => call(entry.tabId, 'openAndRead', entry.item.token),
+      add: record => emailCollection.add(collection, record),
+      onProgress(entry, index, total) {
+        entry.state.textContent = 'Abrindo e aguardando a leitura…';
+        status.textContent = `Coletando ${index} de ${total}. Aguarde sem mudar a pesquisa ou a mensagem no Outlook.`;
+      },
+      onResult(entry, result) {
+        if (result.cancelled) entry.state.textContent = 'Interrompido; permanece selecionado para tentar novamente.';
+        else if (result.error) entry.state.textContent = `Não coletado: ${result.error}`;
+        else {
+          selectedResults.delete(entry.item.token); entry.checkbox.checked = false;
+          entry.state.textContent = result.outcome.covered ? 'Texto já incluído na coleção; origem preservada.' :
+            result.outcome.replaced ? `Coletado; substituiu ${result.outcome.replaced} fonte(s) com texto contido.` : 'Coletado e adicionado à coleção.';
+          renderCollection();
+        }
+      }
+    });
+    status.textContent = `${summary.stopped ? 'Coleta interrompida' : 'Coleta encerrada'}: ${summary.success} de ${entries.length} e-mails processados com sucesso; ${summary.errors} falha(s). ${selectedResults.size} permanecem selecionados. Coleção: ${collection.size} fontes após consolidação.`;
+  } finally {
+    batchTabId = null; stopBatchButton.hidden = true;
+  }
 }));
 document.querySelector('#clear').addEventListener('click', () => {
   collection.clear(); renderCollection(); status.textContent = 'Coleção limpa.';
@@ -151,7 +217,7 @@ document.querySelector('#clear').addEventListener('click', () => {
 document.querySelector('#export').addEventListener('click', () => {
   if (!collection.size) { status.textContent = 'Adicione uma mensagem ou um anexo à coleção antes de exportar.'; return; }
   const text = [...collection.values()].map((record, index) =>
-    `FONTE ${index + 1}\nTítulo: ${record.title}\nURL observada: ${record.sourceUrl}\nPesquisa no Outlook: ${record.query ?? ''}\nColetado em: ${record.capturedAt}\nEscopo: ${record.scope}\n\n${record.text}`
+    `FONTE ${index + 1}\nTítulo: ${record.title}\nURL observada: ${record.sourceUrl}\nPesquisa no Outlook: ${record.query ?? ''}\nColetado em: ${record.capturedAt}\nEscopo: ${record.scope}${record.coveredSources?.length ? `\nOrigens com texto incluído: ${JSON.stringify(record.coveredSources)}` : ''}\n\n${record.text}`
   ).join('\n\n==============================\n\n');
   const url = URL.createObjectURL(new Blob([text], {type: 'text/plain;charset=utf-8'}));
   const link = document.createElement('a'); link.href = url; link.download = 'pesquisa-emails.txt';
@@ -189,7 +255,13 @@ function renderAttachmentMatches() {
     const details = document.createElement('details');
     const label = document.createElement('summary'); label.textContent = 'Conferir texto extraído';
     const text = document.createElement('pre'); text.textContent = record.text;
-    details.append(label, text); card.append(heading, scope, details); target.append(card);
+    const remove = document.createElement('button'); remove.textContent = 'Remover anexo da coleção'; remove.disabled = busy;
+    remove.addEventListener('click', () => {
+      if (busy) return;
+      for (const [key, item] of collection) if (item === record) collection.delete(key);
+      renderCollection(); status.textContent = 'Anexo removido da coleção.';
+    });
+    details.append(label, text); card.append(heading, scope, details, remove); target.append(card);
   }
 }
 document.querySelector('#attachment-query').addEventListener('input', renderAttachmentMatches);

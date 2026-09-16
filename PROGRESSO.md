@@ -1,51 +1,65 @@
-# Estado do projeto — 10/09/2026
+# Progresso do projeto — 16/09/2026
 
-## Objetivo e decisões
+## Estado atual
 
-Desenvolver uma extensão Firefox para pesquisar e coletar e-mails do Outlook usando a sessão aberta, reunir fontes separadas e exportar a coleção em texto. O usuário validou a exportação de três e-mails no arquivo local `pesquisa-emails(1).txt` e pediu ampliar a coleta para além das mensagens visíveis e incluir conteúdo de anexos.
+Extensão Firefox **0.5.0** em `extension/`. O usuário pediu salvar e pausar; a próxima etapa foi discutida e aceita, mas ainda não foi implementada. Para retomar, ler também `docs/RETOMADA.md` e `docs/VIABILIDADE-ELASTICSEARCH.md`.
 
-## Implementado
+Fluxo implementado: pesquisar no Outlook → **Listar resultados da pesquisa** → selecionar e-mails por checkbox → **Coletar selecionados** → exportar TXT. A extensão abre, espera o corpo carregar, lê e adiciona cada selecionado à coleção, em sequência.
 
-- Extensão em `extension/`, versão 0.3.0, com painel lateral e acesso aos quatro domínios Outlook declarados no manifesto.
-- Preparação de pesquisa; o usuário ainda confirma com Enter no próprio Outlook.
-- Varredura da lista por rolagem automática, desde o início, até 1.000 linhas ou 500 etapas. Contagem, deduplicação, interrupção e indicação do motivo de encerramento/coleta parcial.
-- Espera por atualização de listas virtualizadas; interrupção quando a pesquisa/página muda ou o carregamento não avança. Restaura a posição inicial ao terminar quando aplicável.
-- Abertura de um resultado, leitura dos corpos expandidos, prévia e adição manual à coleção.
-- Coleção em memória com até 50 fontes, exportada como blocos FONTE 1, FONTE 2 etc., com metadados de origem. Não persiste ao fechar/recarregar o painel.
-- Importação local de PDF com texto, DOCX e TXT UTF-8; busca no título/texto sem distinguir caixa ou acentos. Cada arquivo vira uma fonte separada, com vínculo opcional informado pelo usuário a um e-mail da coleção.
-- Leitores locais PDF.js e Mammoth em workers, dependências empacotadas em `extension/vendor/`, versões fixadas em package-lock.json e script de reprodução.
-- Limites por anexo: 20 MB, 500 mil caracteres, 60 segundos e até 200 páginas para PDF. Erros por arquivo não impedem os demais.
+- Listagem por rolagem automática, até 1.000 resultados ou 500 etapas, com indicação de conclusão parcial.
+- Botão de coleta fixo, contador de e-mails/anexos, fontes numeradas, seleção de todos, progresso por item e interrupção do lote.
+- Falhas individuais não impedem os próximos itens; falhas e itens não processados permanecem selecionados. Mudança de contexto ou limite da coleção interrompem o lote.
+- Espera por troca real do corpo e estabilização; mudança de URL isolada não confirma carregamento. Timeout de 20 segundos após abertura, além do tempo de relocalização. Seletores e sinais são heurísticos.
+- Consolidação por contenção integral do texto, normalizando espaços e respeitando limites de palavras/números. Mantém texto maior e metadados das origens menores; ainda não arquiva separadamente cada texto original.
+- Importação local de PDF com texto, DOCX e TXT UTF-8, pesquisa literal sem diferenciar caixa/acentos, vínculo opcional ao e-mail e remoção individual.
+- Até 50 fontes em memória, 500 mil caracteres por fonte. Anexos: até 20 MB, 60 segundos de processamento e 200 páginas por PDF.
+- Exportação TXT; não há persistência nem exportação JSONL ainda.
 
-## Validação concluída
+## Próximo trabalho acordado
 
-- 14 testes locais passaram: `npm --prefix extension test`.
-- Teste de integração passou no Firefox 154 com perfil temporário e dados sintéticos: `extension/tests/browser_smoke.py`.
-- Integração verificou TXT/DOCX/PDF, arquivos inválidos e sem texto, importação mista, busca, vínculo de origem, deduplicação, exportação e rolagem de lista virtualizada simulada.
-- Sintaxe JavaScript, JSON do manifesto e `git diff --check` verificados.
-- A exportação de três mensagens da versão anterior foi validada pelo usuário; a nova rolagem ainda não foi validada na conta real.
+1. Persistência automática da coleção e do progresso, com retomada após fechar o painel.
+2. Preservação de cada leitura original e criação de `texto_original` e `texto_pesquisavel`, com limpeza conservadora de assinaturas, avisos e rodapés. Guardar o que foi removido e a versão da limpeza; não apagar o original.
+3. Exportação estruturada JSONL com esquema versionado, identificadores, metadados de origem e vínculo mensagem/anexo, mantendo o TXT.
+4. Depois: importador idempotente em lotes, Elasticsearch e interface de pesquisa. Piloto de 500–1.000 fontes, acumuladas em lotes menores, para medir qualidade e recursos.
 
-## Próxima retomada
+Não instalar Elasticsearch nem enviar dados reais como parte deste salvamento. Não tratar a análise de viabilidade como implementação concluída.
 
-1. Validar a versão 0.3.0 na conta real do Outlook: exportar a coleção ainda aberta, recarregar a extensão em `about:debugging`, reabrir o painel e usar “Percorrer e coletar resultados” numa pesquisa com várias telas.
-2. Conferir contagem, interrupção e abertura de resultados distantes; ajustar seletores/esperas se a interface real exigir. Os seletores são heurísticos e a coleta não garante uma pesquisa exaustiva da conta.
-3. Definir e implementar a obtenção automática de anexos diretamente do Outlook. Foi feita uma pergunta sobre obtenção automática versus importação de arquivos baixados, mas não houve resposta explícita. A importação local foi implementada como avanço independente; não considerar isso uma preferência definitiva do usuário.
-4. Validar anexos reais e avaliar OCR para PDFs digitalizados/imagens conforme a necessidade.
+## Preferências e validações do usuário
 
-## Limites e cuidados para a continuidade
+- Arquivos protegidos por senha devem continuar sendo recusados; o usuário não pretende importá-los.
+- Os checkboxes servem para selecionar e-mails a coletar, não para remover fontes. Não restaurar o fluxo de ler/adicionar em dois botões.
+- Preferência por analisar a versão mais completa quando uma mensagem contém integralmente outra, preservando origens.
+- Assinaturas têm pouca utilidade para a busca, mas a limpeza deve manter o original para conferência.
+- Pesquisa de múltiplos clientes com nomes entre aspas e OR foi validada; agrupamento com AND "vistoria" foi discutido. Essa sintaxe é da pesquisa do Outlook; a busca local nos anexos ainda é literal.
+- O usuário relatou 24 resultados e importação correta de um arquivo; dois protegidos por senha foram corretamente recusados.
+- A coleta em lote da 0.5.0 passou nos testes sintéticos, mas ainda aguarda validação do usuário na conta real, começando com três mensagens.
 
-- Download automático de anexos ainda NÃO implementado. A busca local só cobre arquivos selecionados pelo usuário; não amplia por si só a indexação da pesquisa nativa do Outlook.
-- Sem OCR, leitura de anexos de planilhas ou extração automática em lote dos corpos de todas as mensagens encontradas.
-- Fechar/recarregar o painel perde a coleção em memória: exportar antes.
-- `src/` contém um protótipo anterior para Thunderbird/g4f, separado da extensão; não foi integrado nem alterado nesta etapa.
-- `pesquisa-emails(1).txt` é uma amostra local com conteúdo real de e-mails; preservar localmente e não incluí-la no commit de código.
-- Não houve envio de mensagens, publicação, deploy ou acesso automatizado à conta real nesta etapa.
+## Testes realizados nesta sessão
 
-## Referências
+- **28 testes locais aprovados:** `npm --prefix extension test`.
+- **Integração no Firefox aprovada:** `extension/tests/browser_smoke.py`, usando perfil temporário e dados sintéticos. Inclui PDF/DOCX/TXT, arquivos inválidos/sem texto, vínculos, exportação, lista virtualizada, coleta sequencial/consolidação de três mensagens, falha individual, cancelamento e barra fixa.
+- Sintaxe JavaScript e `git diff --check` verificados.
+- Selenium estava disponível temporariamente em `/tmp/emails-selenium`; esse caminho pode desaparecer. O teste requer Selenium, Firefox e geckodriver, conforme README.
 
-- Uso, instalação, limites e testes: `extension/README.md`.
-- Coleta e leitura: `extension/content.js`.
-- Interface e coleção: `extension/panel.js`, `extension/panel.html`, `extension/panel.css`.
-- Anexos: `extension/attachments.js`, `extension/attachment-worker.js`.
-- Dependências: `extension/package.json`, `extension/package-lock.json`, `extension/scripts/vendor.cjs`.
+## Exportações e dados locais
 
-O usuário pediu pausar e salvar o progresso em 10/09/2026. Nenhuma nova implementação deve ser inferida desse pedido de pausa.
+`pesquisa-emails(3).txt` e `pesquisa-emails(4).txt` são amostras reais e permanecem fora do commit. Ambas têm três e-mails e um PDF. O e-mail de vistoria de William e o texto do PDF coincidem; os e-mails de Ryan e Danny diferem. Não é possível atribuir as diferenças apenas à consolidação da 0.4. Ter 24 resultados listados não significa exportar 24 fontes.
+
+A amostra `pesquisa-emails(1).txt` foi usada anteriormente, mas não está presente no estado atual. Não recriar nem remover amostras do usuário.
+
+## Limites ainda existentes
+
+- Fechar/recarregar o painel perde a coleção atual: exportar antes até implementar persistência.
+- Sem download automático de anexos, OCR, leitura de planilhas ou expansão automática de mensagens recolhidas.
+- Uma fonte coletada pode conter histórico de conversa, não necessariamente apenas um e-mail individual.
+- Data de coleta não é data de envio; remetente, destinatários e data de envio ainda não são extraídos como campos confiáveis.
+- Elasticsearch pesquisará somente os dados importados, não toda a caixa automaticamente.
+- `src/` é o protótipo anterior Thunderbird/g4f, separado da extensão. Não integrá-lo automaticamente: há truncamento de corpos e o fluxo usa provedores externos.
+
+## Histórico resumido
+
+- `2f603cf`: marco salvo da versão 0.3.0, com rolagem e importação local de anexos.
+- 0.4.0: ações fixas e consolidação por contenção; checkboxes de remoção posteriormente substituídos a pedido do usuário.
+- 0.5.0: coleta sequencial dos e-mails selecionados. Código e contexto preparados para novo commit neste salvamento.
+
+Nenhum e-mail foi enviado, nenhum servidor Elasticsearch foi criado e nenhum dado real foi transmitido para indexação nesta sessão.

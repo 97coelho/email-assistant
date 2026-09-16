@@ -19,8 +19,8 @@ try:
         for p in root.rglob('*'):
             if not p.is_file() or set(p.relative_to(root).parts).intersection({'node_modules', 'tests', 'scripts'}): continue
             if p.name == 'panel.js':
-                fixture = "\nglobalThis.seedTestCollection = () => { collection.set('synthetic-email', {title:'E-mail de exemplo', text:'Texto do e-mail', sourceUrl:'https://outlook.cloud.microsoft/mail/id/test', query:'Processo', capturedAt:'2026-09-09T00:00:00Z', scope:'Teste'}); renderCollection(); };"
-                z.writestr('panel.js', p.read_text() + fixture)
+                fixture = (root/'content.js').read_text() + '\n' + (root/'tests/panel-fixture.js').read_text()
+                z.writestr('panel.js', p.read_text() + '\n' + fixture)
             else: z.write(p, p.relative_to(root))
     driver.install_addon(str(package), temporary=True)
     driver.set_context('chrome')
@@ -87,6 +87,43 @@ try:
     assert 'FONTE 1' in exported and 'FONTE 2' in exported and 'FONTE 3' not in exported
     assert 'Vínculo informado pelo usuário: E-mail de exemplo' in exported
     assert 'Pagamento Câmara 123' in exported and 'https://outlook.cloud.microsoft/mail/id/test' in exported
+    driver.set_window_size(420, 800)
+    def seed_batch(records):
+        driver.execute_async_script("const done=arguments[arguments.length-1]; seedBatch(arguments[0]).then(()=>done(true),e=>done({error:e.message}));", records)
+    def collect_all():
+        driver.find_element(By.ID, 'select-all').click()
+        driver.find_element(By.ID, 'collect-selected').click()
+    def wait_batch():
+        WebDriverWait(driver, 70).until(lambda d: d.find_element(By.ID, 'stop-batch').get_attribute('hidden') is not None)
+    seed_batch([{'text':'Informação A.'}, {'text':'Informação B.'}, {'text':'Novidade. Informação A.'}])
+    assert not driver.find_element(By.ID, 'collect-selected').is_enabled()
+    collect_all()
+    wait_batch()
+    assert '3 de 3' in driver.find_element(By.ID, 'status').text
+    assert '2 fontes' in driver.find_element(By.ID, 'saved-count').text
+    assert 'origem(ns)' in driver.find_element(By.ID, 'saved').text
+    assert not driver.find_element(By.ID, 'collect-selected').is_enabled()
+    assert len(driver.find_elements(By.CSS_SELECTOR, '#saved input[type=checkbox]')) == 0
+    driver.execute_script('window.scrollTo(0,document.body.scrollHeight)')
+    for identifier in ['collect-selected', 'collection-counter']:
+        top = driver.execute_script('return document.getElementById(arguments[0]).getBoundingClientRect().top', identifier)
+        assert 0 <= top < 250, (identifier, top)
+    seed_batch([{'text':'Mensagem válida.'}, {'text':'Falha.', 'fail':True}, {'text':'Outra mensagem válida.'}])
+    collect_all()
+    wait_batch()
+    assert '2 de 3' in driver.find_element(By.ID, 'status').text
+    assert '1 falha(s)' in driver.find_element(By.ID, 'status').text
+    assert len(driver.find_elements(By.CSS_SELECTOR, '#results input:checked')) == 1
+    seed_batch([{'text':'Primeira mensagem.'}, {'text':'Segunda mensagem.', 'delay':10000}, {'text':'Terceira mensagem.'}])
+    collect_all()
+    WebDriverWait(driver, 20).until(lambda d: 'Coletando 2 de 3' in d.find_element(By.ID, 'status').text)
+    driver.find_element(By.ID, 'stop-batch').click()
+    wait_batch()
+    assert '1 fontes' in driver.find_element(By.ID, 'saved-count').text
+    assert len(driver.find_elements(By.CSS_SELECTOR, '#results input:checked')) == 2
+    assert 'Coleta interrompida' in driver.find_element(By.ID, 'status').text
+    driver.find_element(By.CSS_SELECTOR, '#saved button').click()
+    assert '0 fontes' in driver.find_element(By.ID, 'saved-count').text
     driver.execute_script('''
     document.body.replaceChildren();
     const input = document.createElement('input'); input.setAttribute('aria-label', 'Pesquisar'); input.value = 'Teste';
@@ -109,7 +146,7 @@ try:
     ''')
     assert batch.get('total') == 40 and batch.get('reason') == 'end-observed', batch
     assert driver.execute_script("return document.querySelector('[role=listbox]').scrollTop") == 200
-    print('PASS: TXT, DOCX, PDF, invalid and textless files, mixed import, search, origin, deduplication, export and virtualized scrolling.', flush=True)
+    print('PASS: TXT, DOCX, PDF, invalid and textless files, mixed import, search, origin, deduplication, export, batch collection, partial failure, cancellation and virtualized scrolling.', flush=True)
 
 finally:
     driver.quit()

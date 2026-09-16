@@ -1,6 +1,6 @@
 /* Selectors are intentionally isolated: Outlook's DOM is not a public API. */
 (() => {
-  if (globalThis.emailResearch?.version === "0.3.0") return;
+  if (globalThis.emailResearch?.version === "0.5.0") return;
   const visible = el => Boolean(el.getClientRects().length) && getComputedStyle(el).visibility !== 'hidden';
   const rows = () => {
     const selectors = ['[role="listbox"] [role="option"]', '[data-app-section="MessageList"] [role="row"]', '[role="main"] [role="row"][data-convid]'];
@@ -47,17 +47,22 @@
     }
     return null;
   };
+  const messageBodies = () => {
+    // Prefer explicit message bodies. Never fall back to the whole page.
+    const selectors = ['[data-app-section="MailReadCompose"] [role="document"]', '[data-app-section="ReadingPane"] [role="document"]', '[role="document"]', '.allowTextSelection'];
+    let bodies = [];
+    for (const selector of selectors) {
+      bodies = [...document.querySelectorAll(selector)].filter(el => visible(el) && el.innerText?.trim() && !el.closest('[contenteditable="true"], [role="textbox"], [role="listbox"]'));
+      bodies = bodies.filter(el => !bodies.some(other => other !== el && other.contains(el)));
+      if (bodies.length) break;
+    }
+    return bodies;
+  };
+  let readGeneration = 0;
   globalThis.emailResearch = {
-    version: '0.3.0',
+    version: '0.5.0',
     read() {
-      // Prefer explicit message bodies. Never fall back to the whole page.
-      const selectors = ['[data-app-section="MailReadCompose"] [role="document"]', '[data-app-section="ReadingPane"] [role="document"]', '[role="document"]', '.allowTextSelection'];
-      let bodies = [];
-      for (const selector of selectors) {
-        bodies = [...document.querySelectorAll(selector)].filter(el => visible(el) && el.innerText?.trim() && !el.closest('[contenteditable="true"], [role="textbox"], [role="listbox"]'));
-        bodies = bodies.filter(el => !bodies.some(other => other !== el && other.contains(el)));
-        if (bodies.length) break;
-      }
+      const bodies = messageBodies();
       if (!bodies.length) throw new Error('Corpo da mensagem não localizado. Abra um e-mail, expanda seu conteúdo e aguarde o carregamento antes de tentar novamente.');
       const blocks = [...new Set(bodies.map(el => el.innerText.trim()))];
       const text = blocks.join('\n\n--- Bloco de mensagem ---\n\n');
@@ -76,7 +81,7 @@
     prepare(query) {
       const candidates = [...document.querySelectorAll('input')].filter(visible);
       const input = candidates.find(el => /search|pesquis|buscar/i.test([el.getAttribute('aria-label'), el.placeholder, el.getAttribute('name')].filter(Boolean).join(' ')));
-      if (!input) throw new Error('Campo de pesquisa não localizado. Pesquise manualmente no Outlook e use “Percorrer e coletar resultados”.');
+      if (!input) throw new Error('Campo de pesquisa não localizado. Pesquise manualmente no Outlook e use “Listar resultados da pesquisa”.');
       input.focus();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, query);
       input.dispatchEvent(new Event('input', {bubbles: true}));
@@ -158,10 +163,53 @@
       }
       return {items, total: scan.seen.size, done: scan.done, reason: scan.reason};
     },
-    async open(token) {
+    cancelRead() { readGeneration++; return true; },
+    async openAndRead(token) {
+      const generation = readGeneration;
+      const cancelled = () => generation !== readGeneration;
+      const target = captured.get(token);
+      if (!target) throw new Error('Colete os resultados novamente antes de abrir a mensagem.');
+      const matches = row => target.id ? rowId(row) === target.id : fingerprint(row) === target.fingerprint;
+      const selected = row => row.getAttribute?.('aria-selected') === 'true' || row.getAttribute?.('data-is-selected') === 'true';
+      const wasSelected = rows().some(row => matches(row) && selected(row));
+      const previousBodies = messageBodies();
+      const previousText = previousBodies.map(el => el.innerText.trim()).join('\n');
+      await this.open(token, cancelled);
+      let previousSignature = null;
+      let stable = 0;
+      let transitioned = !previousBodies.length;
+      let verifiedUrl = null;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        if (cancelled()) throw new Error('Coleta interrompida.');
+        if (searchValue() !== target.query) throw new Error('A pesquisa mudou. Liste os resultados novamente.');
+        const currentRows = rows();
+        const selectedRows = currentRows.filter(selected);
+        if (selectedRows.length && !selectedRows.some(matches)) throw new Error('A mensagem selecionada mudou durante a coleta.');
+        const bodies = messageBodies();
+        if (!bodies.length) { transitioned = true; stable = 0; previousSignature = null; continue; }
+        const text = bodies.map(el => el.innerText.trim()).join('\n');
+        transitioned ||= text !== previousText || bodies.some(el => !previousBodies.includes(el));
+        // URL changes alone are insufficient: Outlook may still show the previous body.
+        if (!transitioned && !(wasSelected && selectedRows.some(matches))) continue;
+        if ([...document.querySelectorAll('[aria-busy="true"]')].some(el => visible(el) && bodies.some(body => el.contains(body) || body.contains(el)))) {
+          stable = 0; previousSignature = null; continue;
+        }
+        const reading = this.read();
+        if (verifiedUrl && verifiedUrl !== location.href) throw new Error('A página mudou durante a coleta.');
+        verifiedUrl = location.href;
+        const signature = JSON.stringify([reading.sourceUrl, reading.title, reading.text]);
+        stable = signature === previousSignature ? stable + 1 : 0;
+        previousSignature = signature;
+        if (stable >= 4) return reading;
+      }
+      throw new Error('Não foi possível confirmar o carregamento da mensagem em 20 segundos. Nenhum texto foi adicionado; tente coletar este item novamente.');
+    },
+    async open(token, cancelled = () => false) {
       const record = captured.get(token);
       if (!record) throw new Error('Colete os resultados novamente antes de abrir a mensagem.');
       const find = () => {
+        if (cancelled()) throw new Error('Coleta interrompida.');
         if (record.query !== searchValue()) throw new Error('A pesquisa mudou. Colete os novos resultados.');
         return rows().find(row => record.id ? rowId(row) === record.id : fingerprint(row) === record.fingerprint);
       };

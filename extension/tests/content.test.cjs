@@ -118,3 +118,52 @@ test('lista que não atualiza após rolagem termina como parcial sem saltar resu
   assert.equal(batch.reason, 'stalled'); assert.equal(batch.total, 5);
   assert.equal(env.container.scrollTop, 0);
 });
+
+function batchReadingContext({neverLoads = false, identical = false, alreadySelected = false, changeSearch = false, cancel = false} = {}) {
+  let ticks = 0, opened = false;
+  const input = {value: 'cliente', placeholder: 'Pesquisar', getAttribute: () => '', getClientRects: () => [1]};
+  let selected = alreadySelected;
+  const oldBody = body('Texto anterior');
+  let currentBody = oldBody;
+  const row = {innerText: 'Mensagem alvo', getClientRects: () => [1], querySelectorAll: () => [],
+    getAttribute: name => name === 'aria-selected' ? String(selected) : name === 'data-itemid' ? 'target' : null,
+    scrollIntoView() {}, click() { opened = true; selected = true; context.location.href = 'https://outlook.cloud.microsoft/mail/id/target'; }};
+  const context = {document: {title: 'Assunto', querySelectorAll: selector => selector === 'input' ? [input] :
+    selector === '[role="document"]' ? [currentBody] : selector === '[role="listbox"] [role="option"]' ? [row] : []},
+    location: {href: 'https://outlook.cloud.microsoft/mail/id/old', origin: 'https://outlook.cloud.microsoft'},
+    getComputedStyle: () => ({visibility: 'visible'}), crypto: require('node:crypto').webcrypto, URL,
+    setTimeout: callback => {
+      if (opened) {
+        ticks++;
+        if (ticks === 3 && changeSearch) input.value = 'outro';
+        if (ticks === 3 && cancel) context.emailResearch.cancelRead();
+        if (ticks === 8 && !neverLoads) currentBody = body(identical ? 'Texto anterior' : 'Texto da mensagem correta');
+      }
+      callback();
+    }};
+  vm.createContext(context); vm.runInContext(source, context);
+  const [item] = context.emailResearch.collect();
+  return {api: context.emailResearch, token: item.token, ticks: () => ticks};
+}
+test('lote aguarda troca do corpo mesmo quando a URL muda antes', async () => {
+  const env = batchReadingContext(); const reading = await env.api.openAndRead(env.token);
+  assert.equal(reading.text, 'Texto da mensagem correta'); assert.ok(env.ticks() >= 12);
+});
+test('corpo antigo não é coletado se a abertura nunca carregar', async () => {
+  const env = batchReadingContext({neverLoads: true});
+  await assert.rejects(env.api.openAndRead(env.token), /confirmar o carregamento/);
+});
+test('aceita corpo idêntico quando os elementos da mensagem foram substituídos', async () => {
+  const env = batchReadingContext({identical: true});
+  assert.equal((await env.api.openAndRead(env.token)).text, 'Texto anterior'); assert.ok(env.ticks() >= 12);
+});
+test('permite coletar mensagem que já estava selecionada', async () => {
+  const env = batchReadingContext({alreadySelected: true, neverLoads: true});
+  assert.equal((await env.api.openAndRead(env.token)).text, 'Texto anterior');
+});
+test('interrompe leitura quando pesquisa muda ou cancelamento é solicitado', async () => {
+  for (const options of [{changeSearch: true}, {cancel: true}]) {
+    const env = batchReadingContext(options);
+    await assert.rejects(env.api.openAndRead(env.token), /pesquisa mudou|interrompida/);
+  }
+});

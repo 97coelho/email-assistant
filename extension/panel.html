@@ -2,18 +2,24 @@
 <html lang="pt-BR">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pesquisa de e-mails</title><link rel="stylesheet" href="panel.css"></head>
 <body>
+<aside id="reading-actions" aria-label="Ações de leitura">
+<div class="action-buttons"><button id="collect-selected" disabled>Coletar selecionados (0)</button><button id="stop-batch" class="secondary" hidden>Interromper</button></div>
+<a id="collection-counter" href="#saved-count">Coleção: 0 fontes</a>
+<p class="hint">Marque os e-mails nos resultados e colete todos em sequência.</p>
+<p id="status" role="status" aria-live="polite">Abra a aba do Outlook e entre na sua conta para começar.</p>
+</aside>
 <header><small>OUTLOOK · PROTÓTIPO</small><h1>Pesquisa de e-mails</h1><p>Encontre mensagens usando sua sessão aberta no Outlook.</p></header>
 <main>
 <form id="search"><label for="query">O que você procura?</label><input id="query" maxlength="500" required placeholder="Martin Friese" autocomplete="off"><button type="submit">Preparar pesquisa no Outlook</button></form>
-<p class="hint">Após preparar, pressione Enter no campo de pesquisa do Outlook. Espere os resultados aparecerem e clique em coletar.</p>
-<button id="collect" class="secondary">Percorrer e coletar resultados</button>
+<p class="hint">Após preparar, pressione Enter no campo de pesquisa do Outlook. Espere os resultados aparecerem e clique em listar.</p>
+<button id="collect" class="secondary">Listar resultados da pesquisa</button>
 <button id="stop-collect" class="secondary" hidden>Interromper coleta</button>
-<p id="status" role="status" aria-live="polite">Abra a aba do Outlook e entre na sua conta para começar.</p>
-<section aria-label="Conteúdo dos e-mails">
-<h2>Conteúdo dos e-mails</h2>
-<button id="read">Ler mensagem aberta</button>
-<p class="hint">Abra uma mensagem no Outlook e aguarde carregar. A leitura inclui corpos expandidos e histórico citado, quando exibido.</p>
-<div id="preview"></div>
+<section aria-label="Resultados"><h2 id="count">Resultados</h2>
+<p class="hint">Liste até 1.000 resultados, marque os e-mails desejados e clique em “Coletar selecionados”. A extensão abre e lê um por vez, adicionando o texto à coleção. Isso pode marcar mensagens como lidas. Aguarde sem navegar no Outlook. Inclui somente corpos expandidos; anexos continuam sendo importados separadamente.</p>
+<label class="selection-label"><input id="select-all" type="checkbox">Selecionar todos os resultados listados</label>
+<div id="results"></div></section>
+<section aria-label="Coleção">
+<h2>Coleção</h2>
 <h3 id="saved-count">Coleção: 0 fontes</h3>
 <p class="hint">A coleção permanece somente enquanto este painel estiver aberto. Exporte antes de fechá-lo. Novas pesquisas não apagam a coleção.</p>
 <button id="export" class="secondary">Exportar coleção em texto</button>
@@ -34,6 +40,6 @@
 <input id="attachment-query" type="search" placeholder="Nome, processo ou trecho do documento">
 <div id="attachment-results" aria-live="polite"></div>
 </section>
-<section aria-label="Resultados"><h2 id="count">Resultados</h2><p class="hint">A coleta percorre a lista desde o início e reúne resultados conforme o Outlook os carrega, até 1.000 linhas. Aguarde sem mudar a pesquisa, a pasta ou rolar manualmente. É possível interromper e manter os resultados. Não lê o conteúdo dos anexos.</p><div id="results"></div></section>
-</main><script src="attachments.js"></script><script src="panel.js"></script>
+
+</main><script src="attachments.js"></script><script src="collection.js"></script><script src="batch.js"></script><script src="panel.js"></script>
 </body></html>
