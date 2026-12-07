@@ -1,3 +1,55 @@
+# Progresso do projeto — 24/09/2026
+
+## Estado atual: 0.8.0
+
+- Restrição explícita a PDF, DOCX e TXT no modo de anexos do lote.
+- Diagnóstico sem downloads dos controles de anexos da mensagem aberta. Coleta optativa/experimental somente de links diretos na mesma origem (HTTPS/blob), fora do corpo/editáveis/lista de mensagens; outros casos seguem importação manual.
+- E-mail salvo antes de processar anexos; vínculo automático ao ID da captura original. Falhas individuais dos anexos são registradas sem invalidar o e-mail. Histórico da fila preserva resultados/pendências.
+- Obtenção limitada a 20 MiB/30 s, sem redirecionamentos; extração local até 60 s. Cancelamento da obtenção e do worker. Verificação de troca de mensagem/link antes e depois do download.
+- 49 testes Node aprovados; integração Firefox aprovou diagnóstico, obtenção/extração de PDF/DOCX/TXT, vínculos, erros individuais, janela dedicada e regressões anteriores.
+- Ainda não validado no DOM da conta real. Começar com o diagnóstico de uma mensagem e coletar apenas essa mensagem com a opção de anexos marcada. Não afirmar suporte a botões/menus de download sem URL ou arquivos de SharePoint/OneDrive.
+
+## Implementação anterior: 0.7.0
+
+- Janela dedicada criada por botão, duplicando a aba do Outlook. O painel dessa janela fica vinculado ao ID exato da aba/janela; nunca usa a janela de trabalho como fallback.
+- Coleta sem ativar/focar janelas durante o lote; usuário pode trabalhar em outra janela. Aba dedicada deve permanecer selecionada e painel aberto, sem minimizar.
+- Fechamento/movimentação da aba, troca para outra aba ou saída do Outlook causam erro explícito; fechamento do painel encerra o lote. Pendentes exigem nova listagem.
+- Removida parada em 50 fontes. Permanecem 1.000 capturas originais / 100 MiB / 500 mil caracteres por captura.
+- Consolidação incremental durante adição, cache de textos normalizados e tamanho serializado; não reconstrói toda a coleção para cada nova leitura.
+- Esquema IndexedDB/JSONL continua 1 e lê os dados da 0.6.0.
+- 40 testes Node e integração Firefox de persistência/coleta/anexos aprovados. Teste dedicado `extension/tests/browser_dedicated.py` verifica janelas reais e coleta contra fixture localhost.
+- Ainda requer validação em conta real, começando com três mensagens enquanto o usuário trabalha em outra janela. Outlook/Firefox podem reduzir atividade em segundo plano; não prometer tempo fixo ou funcionamento com janela minimizada.
+
+## Implementação anterior: 0.6.0
+
+A etapa de persistência, preservação dos textos e JSONL está implementada no diretório `extension/`.
+
+- Capturas originais separadas da coleção consolidada; contenção não descarta leituras.
+- IndexedDB com esquema 1, gravação incremental por captura e transação conjunta de captura/progresso. Alterações simultâneas em outro painel são detectadas por revisão; o painel desatualizado deve ser reaberto.
+- Restauração da coleção e do histórico da fila ao reabrir. Pendentes exigem nova listagem no Outlook; tokens temporários não são reutilizados. Fechar o painel interrompe o processamento.
+- `texto_original`, `texto_pesquisavel`, hash SHA-256 e histórico de limpeza. A limpeza remove somente quatro linhas exatas de rodapés móveis; mantém assinaturas, contatos e avisos genéricos. Não usa IA.
+- JSONL com IDs, origens, relações de contenção e vínculo explícito dos anexos à captura de e-mail. Importação validada, atômica e sem duplicação de IDs; TXT continua disponível.
+- Limites: 50 fontes consolidadas, 1.000 capturas originais, 500 mil caracteres por captura e 100 MiB de registros serializados. A cota do Firefox pode ser menor. Falhas de armazenamento interrompem o trabalho, sem confirmar dados não gravados.
+- Remoção de fonte exclui também suas capturas contidas; anexos independentes permanecem e podem referenciar uma origem removida. Limpar coleção mantém o histórico da fila.
+- Corrigida perda da seleção do e-mail de origem de anexo após reconstruir a apresentação: o vínculo agora é acompanhado pelo ID, evitando duplicação na reimportação.
+
+## Verificação da 0.6.0
+
+- 34 testes Node, cobrindo também originais/limpeza/JSONL/identidade/limites e espera pela gravação.
+- Integração Firefox com dados sintéticos: coleta, anexos, exportação, restauração após recarregar painel, progresso interrompido, vínculos com capturas contidas, importação idempotente, rollback de transação, conflito entre revisões e falha simulada de cota.
+- Ambiente Selenium temporário em `/tmp/emails-selenium`; execução: `/tmp/emails-selenium/bin/python extension/tests/browser_smoke.py`.
+- Validação na conta real ainda pendente. Antes de atualizar da 0.5.0, exportar qualquer coleção aberta, pois a versão antiga só guarda dados em memória.
+
+## Próximo passo
+
+Validar a 0.8.0 no Outlook real em janela dedicada, começando pelo diagnóstico e extração de um anexo com três mensagens e um anexo, incluindo fechar/reabrir o painel e exportar/reimportar JSONL. Depois avançar para o importador Python/Elasticsearch conforme `docs/VIABILIDADE-ELASTICSEARCH.md`. O esquema está em `docs/JSONL.md` e a retomada em `docs/RETOMADA.md`.
+
+As duas amostras TXT reais foram preservadas sem alteração e continuam fora do controle de versão. Nenhum dado real foi enviado para indexação ou serviço externo. Elasticsearch ainda não foi instalado/integrado.
+
+---
+
+## Registro histórico da sessão anterior
+
 # Progresso do projeto — 16/09/2026
 
 ## Estado atual

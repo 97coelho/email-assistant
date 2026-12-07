@@ -14,3 +14,5 @@ select{box-sizing:border-box;width:100%;padding:10px;font:inherit}#stop-collect{
 input[type=checkbox]{width:auto;flex:none;margin:4px 0;padding:0}
 
 .item-status{font-size:13px;font-weight:600}#reading-actions>.hint{margin:5px 0;font-size:12px}
+
+#attachment-diagnostic{white-space:pre-wrap;overflow-wrap:anywhere}

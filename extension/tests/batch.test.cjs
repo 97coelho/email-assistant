@@ -30,3 +30,16 @@ test('mudança de pesquisa ou limite da coleção interrompe o lote', async () =
     assert.deepEqual(opened, [1]); assert.equal(result.stopped, true);
   }
 });
+test('aguarda gravação durável e interrompe lote quando armazenamento falha', async () => {
+  const actions = [];
+  const result = await run({items:[1,2], read: async n => { actions.push(`read${n}`); return n; },
+    add: async n => { await new Promise(resolve => setTimeout(resolve, 10)); actions.push(`save${n}`); throw new Error('Falha de armazenamento: sem espaço'); },
+    onResult: async () => { actions.push('result'); }});
+  assert.deepEqual(actions, ['read1', 'save1', 'result']);
+  assert.equal(result.success, 0); assert.equal(result.stopped, true);
+});
+test('falha posterior ao salvamento não reclassifica e-mail salvo como falha de leitura', async () => {
+  const outcomes=[];
+  await assert.rejects(run({items:[1,2],read:async()=>({}),add:async()=>({}),onResult:async(_item,result)=>{outcomes.push(result);throw new Error('Falha de armazenamento no relatório');}}),/armazenamento/);
+  assert.equal(outcomes.length,1);assert.ok(outcomes[0].outcome);assert.equal(outcomes[0].error,undefined);
+});

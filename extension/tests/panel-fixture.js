@@ -1,10 +1,12 @@
 /* Appended only to the temporary test package. No real Outlook account is used. */
-globalThis.seedTestCollection = () => {
-  collection.set('synthetic-email', {title:'E-mail de exemplo', text:'Texto do e-mail', sourceUrl:'https://outlook.cloud.microsoft/mail/id/test', query:'Processo', capturedAt:'2026-09-09T00:00:00Z', scope:'Teste'});
+globalThis.seedTestCollection = async () => {
+  await archiveReady;
+  await addCapture( {title:'E-mail de exemplo', text:'Texto do e-mail', sourceUrl:'https://outlook.cloud.microsoft/mail/id/test', query:'Processo', capturedAt:'2026-09-09T00:00:00Z', scope:'Teste'});
   renderCollection();
 };
 globalThis.seedBatch = async records => {
-  collection.clear(); renderCollection(); clearResults();
+  await archiveReady;
+  await persist({next: new Map()}); showProjection(); clearResults();
   document.querySelector('#synthetic-outlook')?.remove();
   const fixture = document.createElement('div'); fixture.id = 'synthetic-outlook';
   const input = document.createElement('input'); input.setAttribute('aria-label', 'Pesquisar no Outlook'); input.value = 'Teste';
@@ -33,4 +35,9 @@ globalThis.seedBatch = async records => {
   };
   const [tab] = await browser.tabs.query({active: true, currentWindow: true});
   appendResults(items, tab); syncActions();
+};
+globalThis.archiveTestState = {
+  get captures() { return captures; },
+  get collection() { return collection; },
+  get store() { return archiveStore; }
 };

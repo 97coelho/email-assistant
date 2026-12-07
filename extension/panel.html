@@ -10,24 +10,36 @@
 </aside>
 <header><small>OUTLOOK · PROTÓTIPO</small><h1>Pesquisa de e-mails</h1><p>Encontre mensagens usando sua sessão aberta no Outlook.</p></header>
 <main>
+<button id="dedicated-window" class="secondary">Abrir janela dedicada</button>
+<p id="dedicated-status" role="status"></p>
 <form id="search"><label for="query">O que você procura?</label><input id="query" maxlength="500" required placeholder="Martin Friese" autocomplete="off"><button type="submit">Preparar pesquisa no Outlook</button></form>
 <p class="hint">Após preparar, pressione Enter no campo de pesquisa do Outlook. Espere os resultados aparecerem e clique em listar.</p>
 <button id="collect" class="secondary">Listar resultados da pesquisa</button>
 <button id="stop-collect" class="secondary" hidden>Interromper coleta</button>
 <section aria-label="Resultados"><h2 id="count">Resultados</h2>
-<p class="hint">Liste até 1.000 resultados, marque os e-mails desejados e clique em “Coletar selecionados”. A extensão abre e lê um por vez, adicionando o texto à coleção. Isso pode marcar mensagens como lidas. Aguarde sem navegar no Outlook. Inclui somente corpos expandidos; anexos continuam sendo importados separadamente.</p>
+<p class="hint">Liste até 1.000 resultados, marque os e-mails desejados e clique em “Coletar selecionados”. A extensão abre e lê um por vez, adicionando o texto à coleção. Isso pode marcar mensagens como lidas. Durante a coleta, não navegue na aba usada pela extensão. Na janela dedicada, você pode trabalhar em outra janela. Inclui somente corpos expandidos. Para anexos, marque a opção abaixo ou importe os arquivos manualmente.</p>
+<label class="selection-label"><input id="collect-attachments" type="checkbox">Coletar também PDF, DOCX e TXT (experimental)</label>
+<p class="hint">Usa somente links diretos reconhecidos. Anexos não acessíveis ficam indicados para importação manual.</p>
 <label class="selection-label"><input id="select-all" type="checkbox">Selecionar todos os resultados listados</label>
+<details id="previous-queue" hidden></details>
 <div id="results"></div></section>
 <section aria-label="Coleção">
 <h2>Coleção</h2>
 <h3 id="saved-count">Coleção: 0 fontes</h3>
-<p class="hint">A coleção permanece somente enquanto este painel estiver aberto. Exporte antes de fechá-lo. Novas pesquisas não apagam a coleção.</p>
+<p class="hint">A coleção é salva neste Firefox. Exporte JSONL para manter uma cópia dos originais. Novas pesquisas não apagam a coleção. Remover uma fonte também remove suas capturas contidas.</p>
 <button id="export" class="secondary">Exportar coleção em texto</button>
+<p id="storage-status" role="status">Restaurando coleção…</p>
+<button id="export-jsonl" class="secondary">Exportar originais em JSONL</button>
+<label for="jsonl-file">Restaurar capturas de um JSONL</label>
+<input id="jsonl-file" type="file" accept=".jsonl">
+<button id="import-jsonl" class="secondary">Importar JSONL</button>
 <button id="clear" class="secondary">Limpar coleção</button>
 <div id="saved"></div>
 </section>
 <section aria-label="Anexos">
 <h2>Pesquisar dentro de anexos</h2>
+<button id="diagnose-attachments" class="secondary">Diagnosticar anexos da mensagem aberta</button>
+<p id="attachment-diagnostic" role="status"></p>
 <p class="hint">Baixe os anexos no Outlook e selecione os arquivos abaixo. O texto é extraído neste computador e cada arquivo entra como uma fonte na coleção. PDF com texto, DOCX e TXT UTF-8; até 20 MB por arquivo. Imagens e PDFs digitalizados precisam de OCR, ainda não disponível.</p>
 <label for="attachment-source">E-mail de origem dos arquivos</label>
 <select id="attachment-source"><option value="">Sem vínculo com um e-mail</option></select>
@@ -41,5 +53,5 @@
 <div id="attachment-results" aria-live="polite"></div>
 </section>
 
-</main><script src="attachments.js"></script><script src="collection.js"></script><script src="batch.js"></script><script src="panel.js"></script>
+</main><script src="attachments.js"></script><script src="collection.js"></script><script src="archive.js"></script><script src="batch.js"></script><script src="dedicated.js"></script><script src="panel.js"></script>
 </body></html>

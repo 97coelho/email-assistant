@@ -34,12 +34,12 @@ test('mantém mensagens com conteúdo exclusivo e preserva anexos', () => {
   assert.equal(collection.size, 3);
   assert.equal(collection.get('attachment'), attachment);
 });
-test('permite substituir fontes no limite, mas rejeita nova fonte sem perda', () => {
+test('continua além de 50 fontes e ainda consolida textos contidos', () => {
   const collection = new Map(Array.from({length: 50}, (_, n) => [String(n), email(`Mensagem [${n}]`, String(n))]));
-  assert.throws(() => add(collection, email('Outra informação')), /Limite/);
-  assert.equal(collection.size, 50);
+  add(collection, email('Outra informação'));
+  assert.equal(collection.size, 51);
   assert.equal(add(collection, email('Novidade Mensagem [0]')).replaced, 1);
-  assert.equal(collection.size, 50);
+  assert.equal(collection.size, 51);
 });
 test('não remove diferenças de valores, caixa, pontuação ou acentos', () => {
   const collection = new Map();

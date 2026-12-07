@@ -1,6 +1,10 @@
 /* Compare complete email texts only; attachments retain their own identity. */
 (() => {
-  const normalize = text => text.replace(/\s+/gu, ' ').trim();
+  const normalized = new WeakMap();
+  const normalize = record => {
+    if (!normalized.has(record)) normalized.set(record, record.text.replace(/\s+/gu, ' ').trim());
+    return normalized.get(record);
+  };
   const contains = (larger, smaller) => {
     if (!smaller) return false;
     const word = char => /[\p{L}\p{N}_]/u.test(char || '');
@@ -12,6 +16,7 @@
   };
   const origins = record => [record, ...(record.coveredSources || [])].map(({title, sourceUrl, query, capturedAt, scope}) => ({title, sourceUrl, query, capturedAt, scope}));
   const mergeOrigins = (target, records) => {
+    target.captureIds = [...new Set([...(target.captureIds || []), ...records.flatMap(record => record.captureIds || [])])];
     const own = JSON.stringify(origins(target)[0]);
     const unique = new Map([...origins(target).slice(1), ...records.flatMap(origins)].map(origin => [JSON.stringify(origin), origin]));
     unique.delete(own);
@@ -19,20 +24,21 @@
   };
   globalThis.emailCollection = {
     add(collection, record) {
-      const text = normalize(record.text);
+      const text = normalize(record);
       if (!text) throw new Error('A leitura está vazia.');
       const emails = [...collection].filter(([, item]) => item.kind !== 'attachment');
-      const covering = emails.find(([, item]) => contains(normalize(item.text), text));
+      const covering = emails.find(([, item]) => contains(normalize(item), text));
       if (covering) {
-        mergeOrigins(covering[1], [record]);
+        const merged = {...covering[1]};
+        mergeOrigins(merged, [record]);
+        collection.set(covering[0], merged);
         return {covered: true, replaced: 0};
       }
-      const contained = emails.filter(([, item]) => contains(text, normalize(item.text)));
-      if (collection.size - contained.length >= 50) throw new Error('Limite de 50 fontes. Exporte e limpe a coleção para continuar.');
+      const contained = emails.filter(([, item]) => contains(text, normalize(item)));
       const replacement = {...record};
       mergeOrigins(replacement, contained.map(([, item]) => item));
       for (const [key] of contained) collection.delete(key);
-      collection.set(crypto.randomUUID(), replacement);
+      collection.set(record.id || crypto.randomUUID(), replacement);
       return {covered: false, replaced: contained.length};
     }
   };
