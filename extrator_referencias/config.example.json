@@ -1,0 +1,17 @@
+{
+  "remetente_nome": "Fulano Colega",
+  "remetente_email": "fulano@empresa.com.br",
+  "apelido": "Fulano",
+  "empresa_cliente": "ACME",
+  "prefixo_proposta": "ACME EMBALAGEM - Ref. ",
+  "prefixos_pasta": [
+    "OS.ACME.",
+    "DS.ACME."
+  ],
+  "nome_planilha": "Referencias x {apelido}.xlsx",
+  "ssh_host": "windows",
+  "nas_ip": "192.168.0.10",
+  "smb_compartilhamento": "d",
+  "pasta_processos": "caminho\\no\\compartilhamento\\processos",
+  "destino_scp": "windows:OneDrive - EMPRESA/Pasta/"
+}
