@@ -1,7 +1,6 @@
 # Ambientes Virtuais
 venv/
 env/
-.env
 
 # Arquivos compilados do Python
 __pycache__/
@@ -13,9 +12,41 @@ __pycache__/
 .idea/
 .claude/
 
-# Pastas de dados gerados
-drafts/
-OAI_API_k.txt
-
 # Dependências da extensão
 extension/node_modules/
+
+# ---------------------------------------------------------------------------
+# Segredos e credenciais
+.env
+.env.*
+!.env.example
+OAI_API_k.txt
+*.key
+*.pem
+.smbcredentials
+credentials*.json
+secrets*
+
+# Configuração local com nomes, e-mails, IPs e caminhos da empresa
+extrator_referencias/config.json
+
+# ---------------------------------------------------------------------------
+# Dados pessoais (e-mails reais, clientes, colegas): nunca versionar
+# Rascunhos e mensagens salvas
+drafts/
+*.eml
+*.msg
+email-*.html
+# Exportações da extensão (pesquisa-emails.txt / .jsonl, inclusive "(2)", "(3)"...)
+pesquisa-emails*.txt
+pesquisa-emails*.jsonl
+*.jsonl
+# Saída do comando extrator-referencias (planilha e dados brutos da coleta)
+extrator_referencias/saida/
+# Planilhas e documentos de trabalho soltos no projeto
+*.xlsx
+*.xls
+*.ods
+*.csv
+*.pdf
+*.docx
